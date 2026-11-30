@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
 </head>
@@ -200,13 +200,13 @@
     <button id="popoverCopyBtn" class="btn btn-success btn-small">Copy Selection</button>
   </div>
 
-  <!-- Multi-API Key Vault Modal -->
+  <!-- Multi-API Key Vault Modal (Global Shared & Hidden Keys) -->
   <div id="apiModal" class="modal-backdrop hidden">
     <div class="modal-card modal-large">
       <div class="modal-header">
         <div>
-          <h3>Multi-API Key Manager (Auto-Rotation & Failover)</h3>
-          <span id="keyPoolStats" class="meta-count">1 Active Key Stored</span>
+          <h3>Shared Global API Pool (Hidden & Protected)</h3>
+          <span id="keyPoolStats" class="meta-count">1 Active Shared Key</span>
         </div>
         <button id="closeModalBtn" class="icon-btn">&times;</button>
       </div>
@@ -215,30 +215,28 @@
         <!-- Single / Bulk Add Input -->
         <div class="key-add-box">
           <div class="key-add-row">
-            <input type="text" id="newKeyLabelInput" class="text-input key-label-input" placeholder="Label (optional, e.g. Key 2)">
-            <input type="text" id="newKeyValueInput" class="text-input key-value-input" placeholder="Paste one or multiple API keys (comma or newline separated)...">
-            <button id="addKeyBtn" class="btn btn-primary">+ Add Key(s)</button>
+            <input type="text" id="newKeyLabelInput" class="text-input key-label-input" placeholder="Key Name (optional)">
+            <input type="password" id="newKeyValueInput" class="text-input key-value-input" placeholder="Paste API key to add for all users (auto-hidden)...">
+            <button id="addKeyBtn" class="btn btn-primary">+ Add Shared Key</button>
           </div>
           <div class="bulk-paste-wrap">
-            <button id="toggleBulkBtn" class="btn-small">📋 Bulk Paste Multiple Keys</button>
-            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="get-key-link">+ Get New Gemini Key</a>
+            <button id="toggleBulkBtn" class="btn-small">📋 Bulk Add Multiple Keys</button>
+            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="get-key-link">+ Get Gemini API Key</a>
           </div>
           <div id="bulkTextareaWrap" class="bulk-textarea-wrap hidden">
-            <textarea id="bulkKeysTextarea" class="text-input" rows="4" placeholder="Paste multiple API keys here (one key per line)..."></textarea>
-            <button id="saveBulkKeysBtn" class="btn btn-success btn-small">Import All Keys</button>
+            <textarea id="bulkKeysTextarea" class="text-input" rows="4" placeholder="Paste multiple API keys here (one per line)..."></textarea>
+            <button id="saveBulkKeysBtn" class="btn btn-success btn-small">Save & Hide All Keys</button>
           </div>
         </div>
 
-        <!-- Stored Keys List -->
+        <!-- Stored Keys List (Strictly Hidden/Masked) -->
         <div class="stored-keys-header">
-          <span>Stored API Keys (Auto-switches if one hits quota/limit)</span>
-          <button id="resetDefaultKeyBtn" class="btn-text">Restore Default Key</button>
+          <span>Active Shared Keys (Protected & Hidden for all users)</span>
         </div>
         <div id="storedKeysList" class="stored-keys-list"></div>
       </div>
 
       <div class="modal-footer">
-        <button id="exportKeysBtn" class="btn btn-outline">Export Keys (.json)</button>
         <button id="closeModalFooterBtn" class="btn btn-primary">Done</button>
       </div>
     </div>
@@ -247,6 +245,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
