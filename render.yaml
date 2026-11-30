@@ -1,6 +1,7 @@
 services:
   - type: web
     name: pic-to-text-ultra-ai
-    env: static
+    env: node
+    plan: free
     buildCommand: ""
-    staticPublishPath: .
+    startCommand: "node server.js"
