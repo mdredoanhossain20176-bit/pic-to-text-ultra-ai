@@ -1,0 +1,12 @@
+{
+  "name": "pic-to-text-ultra-ai",
+  "version": "1.0.0",
+  "description": "Pic to Text Ultra AI with Multi-Key Rotation and Interactive PDF Overlay",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
