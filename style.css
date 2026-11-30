@@ -620,26 +620,26 @@ kbd {
   align-items: center;
   white-space: nowrap;
   overflow: visible;
-  cursor: text;
+  cursor: pointer;
   user-select: text;
   -webkit-user-select: text;
-  border-radius: 3px;
-  transition: background-color 0.15s, box-shadow 0.15s;
-  padding: 0 2px;
-  /* By default text is nearly transparent like a real searchable PDF, so the original image shows through */
+  border-radius: 2px;
+  transition: background-color 0.12s, border-color 0.12s;
+  padding: 0;
   color: transparent;
   line-height: 1;
 }
 
-/* When "Show Highlight Boxes" is ON, give a subtle Google-Lens style tint over detected text */
+/* When "Show Highlight Boxes" is ON, give a crisp tight tint directly over the text ink */
 .pdf-text-layer.show-boxes .pdf-line-box {
-  background: rgba(99, 102, 241, 0.14);
-  border: 1px solid rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.45);
 }
 
 .pdf-text-layer.show-boxes .pdf-line-box:hover {
   background: rgba(16, 185, 129, 0.25);
   border-color: #10b981;
+  box-shadow: 0 0 0 1px #10b981;
   z-index: 10;
 }
 
