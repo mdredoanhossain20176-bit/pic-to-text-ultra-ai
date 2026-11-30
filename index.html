@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pic to Text Pro — Ultra AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
+  <link rel="stylesheet" href="style.css?v=7">
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+</head>
+<body>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="logo-group">
+        <div class="logo-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+        </div>
+        <h1>Pic to Text <span class="badge">ULTRA AI</span></h1>
+      </div>
+
+      <div class="header-actions">
+        <button id="apiKeyBtn" class="btn btn-outline">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+          </svg>
+          <span id="apiBtnLabel">API Keys (1)</span>
+          <span id="apiStatusDot" class="status-dot active"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Left Column: Upload & Controls -->
+    <section class="panel upload-panel">
+      <div class="panel-header">
+        <h2>Upload Image</h2>
+        <button id="clearAllBtn" class="btn-text hidden">Clear All</button>
+      </div>
+
+      <div class="controls-bar">
+        <div class="control-group">
+          <label for="engineSelect">Scan Engine</label>
+          <select id="engineSelect" class="select-input">
+            <option value="ultra" selected>✨ Gemini Ultra AI (Multi-Key Auto Rotate)</option>
+            <option value="tesseract">⚡ Fast Local OCR</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="langSelect">Language</label>
+          <select id="langSelect" class="select-input">
+            <option value="ben+eng">Bangla + English</option>
+            <option value="eng">English Only</option>
+            <option value="ben">Bangla Only</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Drag & Drop Zone -->
+      <div id="dropZone" class="drop-zone" tabindex="0">
+        <input type="file" id="fileInput" accept="image/*" multiple hidden>
+        <div class="drop-zone-content">
+          <div class="upload-icon-circle">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <h3>Drag & Drop, Click, or Paste (<kbd>Ctrl</kbd>+<kbd>V</kbd>)</h3>
+        </div>
+      </div>
+
+      <!-- Active Preview & Cropper -->
+      <div id="activePreviewBox" class="active-preview-box hidden">
+        <div class="preview-toolbar">
+          <span id="activeImgTitle" class="preview-title">Preview</span>
+          <div class="preview-actions">
+            <button id="startCropBtn" class="btn-small">✂️ Crop</button>
+            <button id="applyCropBtn" class="btn-small btn-apply-crop hidden">✅ Apply</button>
+            <button id="cancelCropBtn" class="btn-small btn-cancel-crop hidden">❌ Cancel</button>
+          </div>
+        </div>
+        <div class="preview-canvas-wrap">
+          <img id="activePreviewImg" src="" alt="Preview">
+        </div>
+      </div>
+
+      <!-- Image Queue -->
+      <div id="imageQueueContainer" class="queue-container hidden">
+        <div class="queue-header">
+          <span id="queueCount">0 Images</span>
+          <button id="addMoreBtn" class="btn-small">+ Add Image</button>
+        </div>
+        <div id="imageList" class="image-list"></div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div id="progressContainer" class="progress-container hidden">
+        <div class="progress-info">
+          <span id="progressStatus">Scanning...</span>
+          <span id="progressPercent">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="progressBarFill" class="progress-bar-fill"></div>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <button id="extractBtn" class="btn btn-primary btn-large" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span>Ultra Scan Image</span>
+      </button>
+    </section>
+
+    <!-- Right Column: Interactive PDF Image Overlay & Layout View -->
+    <section class="panel output-panel">
+      <div class="panel-header">
+        <h2>Extracted Output</h2>
+        <div class="output-actions">
+          <button id="copySelectedBtn" class="btn btn-primary hidden">
+            <span>Copy Selection</span>
+          </button>
+          <button id="copyAllBtn" class="btn btn-success" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span id="copyBtnText">Copy All</span>
+          </button>
+          <button id="downloadTxtBtn" class="btn btn-outline" disabled>
+            <span>.TXT</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- View Controls & Highlight Toggle -->
+      <div class="organizer-bar">
+        <div class="view-tabs">
+          <button class="tab-btn active" data-view="exact-layout">Exact Page Layout</button>
+          <button class="tab-btn" data-view="pdf-overlay">PDF Image View</button>
+          <button class="tab-btn" data-view="editor">Text Editor</button>
+        </div>
+
+        <div class="pdf-toolbar-controls" id="pdfOverlayControls">
+          <label class="checkbox-label">
+            <input type="checkbox" id="stripColonOnCopyToggle" checked>
+            <span>Ignore ":" on Click Copy</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="showBoxesToggle" checked>
+            <span>Highlight Boxes</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="showReadableLayerToggle">
+            <span>Overlay Text</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- VIEW 1: Exact Spatial Page Layout -->
+      <div id="exactLayoutView" class="output-view exact-layout-stage">
+        <div class="empty-state">
+          <div class="empty-icon">📄</div>
+          <h3>No Image Scanned</h3>
+        </div>
+      </div>
+
+      <!-- VIEW 2: Interactive PDF Image Overlay -->
+      <div id="pdfOverlayView" class="output-view pdf-viewer-stage hidden">
+        <div class="empty-state">
+          <div class="empty-icon">🖼️</div>
+          <h3>No Image Scanned</h3>
+        </div>
+      </div>
+
+      <!-- VIEW 3: Editable Full Textarea -->
+      <div id="editorView" class="output-view hidden">
+        <textarea id="resultTextarea" placeholder="Extracted text will appear here..."></textarea>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Quick-Copy Popover -->
+  <div id="selectionPopover" class="selection-popover hidden">
+    <button id="popoverCopyBtn" class="btn btn-success btn-small">Copy Selection</button>
+  </div>
+
+  <!-- Multi-API Key Vault Modal -->
+  <div id="apiModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-large">
+      <div class="modal-header">
+        <div>
+          <h3>Multi-API Key Manager (Auto-Rotation & Failover)</h3>
+          <span id="keyPoolStats" class="meta-count">1 Active Key Stored</span>
+        </div>
+        <button id="closeModalBtn" class="icon-btn">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Single / Bulk Add Input -->
+        <div class="key-add-box">
+          <div class="key-add-row">
+            <input type="text" id="newKeyLabelInput" class="text-input key-label-input" placeholder="Label (optional, e.g. Key 2)">
+            <input type="text" id="newKeyValueInput" class="text-input key-value-input" placeholder="Paste one or multiple API keys (comma or newline separated)...">
+            <button id="addKeyBtn" class="btn btn-primary">+ Add Key(s)</button>
+          </div>
+          <div class="bulk-paste-wrap">
+            <button id="toggleBulkBtn" class="btn-small">📋 Bulk Paste Multiple Keys</button>
+            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="get-key-link">+ Get New Gemini Key</a>
+          </div>
+          <div id="bulkTextareaWrap" class="bulk-textarea-wrap hidden">
+            <textarea id="bulkKeysTextarea" class="text-input" rows="4" placeholder="Paste multiple API keys here (one key per line)..."></textarea>
+            <button id="saveBulkKeysBtn" class="btn btn-success btn-small">Import All Keys</button>
+          </div>
+        </div>
+
+        <!-- Stored Keys List -->
+        <div class="stored-keys-header">
+          <span>Stored API Keys (Auto-switches if one hits quota/limit)</span>
+          <button id="resetDefaultKeyBtn" class="btn-text">Restore Default Key</button>
+        </div>
+        <div id="storedKeysList" class="stored-keys-list"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="exportKeysBtn" class="btn btn-outline">Export Keys (.json)</button>
+        <button id="closeModalFooterBtn" class="btn btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js?v=7"></script>
+</body>
+</html>
