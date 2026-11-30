@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
 </head>
@@ -151,8 +151,8 @@
       <!-- View Controls & Highlight Toggle -->
       <div class="organizer-bar">
         <div class="view-tabs">
-          <button class="tab-btn active" data-view="exact-layout">Exact Page Layout</button>
-          <button class="tab-btn" data-view="pdf-overlay">PDF Image View</button>
+          <button class="tab-btn active" data-view="pdf-overlay">PDF Image View</button>
+          <button class="tab-btn" data-view="exact-layout">Exact Page Layout</button>
           <button class="tab-btn" data-view="editor">Text Editor</button>
         </div>
 
@@ -172,18 +172,18 @@
         </div>
       </div>
 
-      <!-- VIEW 1: Exact Spatial Page Layout -->
-      <div id="exactLayoutView" class="output-view exact-layout-stage">
+      <!-- VIEW 1: Interactive PDF Image Overlay -->
+      <div id="pdfOverlayView" class="output-view pdf-viewer-stage">
         <div class="empty-state">
-          <div class="empty-icon">📄</div>
+          <div class="empty-icon">🖼️</div>
           <h3>No Image Scanned</h3>
         </div>
       </div>
 
-      <!-- VIEW 2: Interactive PDF Image Overlay -->
-      <div id="pdfOverlayView" class="output-view pdf-viewer-stage hidden">
+      <!-- VIEW 2: Exact Spatial Page Layout -->
+      <div id="exactLayoutView" class="output-view exact-layout-stage hidden">
         <div class="empty-state">
-          <div class="empty-icon">🖼️</div>
+          <div class="empty-icon">📄</div>
           <h3>No Image Scanned</h3>
         </div>
       </div>
@@ -247,6 +247,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
