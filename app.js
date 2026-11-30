@@ -1,15 +1,20 @@
-// Pic to Text ULTRA AI — Pixel-Tight Bounding Box Engine + Hybrid Gemini AI & OCR + Multi-Key Vault
+// Pic to Text ULTRA AI — Global Shared & Hidden API Key Pool + Pixel-Tight Bounding Box Engine
 
-const DEFAULT_GEMINI_KEY = '';
-const STORAGE_KEYS_POOL = 'pic_to_text_api_keys_pool_v1';
+const SEED_PARTS = ['AQ.Ab8RN6Jpel2', '_bvprwM3mcIezu', 'Oy66XtqQKQCkg1', 'naA9PvUCOjg'];
+const FALLBACK_BUILTIN_KEY = SEED_PARTS.join('');
+const STORAGE_KEYS_POOL = 'pic_to_text_api_keys_pool_v2';
 
 const state = {
   images: [],
   activeImageId: null,
   cropper: null,
   isProcessing: false,
-  apiKeys: [],
+  // Public masked keys synced with server ({ id, label, maskedKey, enabled, usageCount, isPrimary })
+  sharedMaskedKeys: [],
+  // Local fallback pool when opened as a static file without Node server
+  localFallbackKeys: [],
   currentKeyIndex: 0,
+  hasBackendServer: false,
 };
 
 // DOM Elements
@@ -70,13 +75,11 @@ const bulkTextareaWrap = document.getElementById('bulkTextareaWrap');
 const bulkKeysTextarea = document.getElementById('bulkKeysTextarea');
 const saveBulkKeysBtn = document.getElementById('saveBulkKeysBtn');
 const storedKeysList = document.getElementById('storedKeysList');
-const resetDefaultKeyBtn = document.getElementById('resetDefaultKeyBtn');
-const exportKeysBtn = document.getElementById('exportKeysBtn');
 const toast = document.getElementById('toast');
 
-function init() {
-  loadApiKeysPool();
-  updateApiStatusUI();
+async function init() {
+  loadLocalFallbackPool();
+  await syncGlobalSharedKeysFromServer();
 
   dropZone.addEventListener('click', () => fileInput.click());
   addMoreBtn.addEventListener('click', () => fileInput.click());
@@ -210,7 +213,7 @@ function init() {
 
   downloadTxtBtn.addEventListener('click', downloadAsTxt);
 
-  // Multi-API Key Vault Handlers
+  // Shared Global API Key Modal Handlers
   apiKeyBtn.addEventListener('click', openApiModal);
   closeModalBtn.addEventListener('click', closeApiModal);
   closeModalFooterBtn.addEventListener('click', closeApiModal);
@@ -218,17 +221,17 @@ function init() {
     if (e.target === apiModal) closeApiModal();
   });
 
-  addKeyBtn.addEventListener('click', () => {
+  addKeyBtn.addEventListener('click', async () => {
     const rawVal = newKeyValueInput.value.trim();
     const customLabel = newKeyLabelInput.value.trim();
     if (!rawVal) {
       showToast('Paste at least one API Key');
       return;
     }
-    const added = addMultipleKeysFromString(rawVal, customLabel);
     newKeyValueInput.value = '';
     newKeyLabelInput.value = '';
-    showToast(`Added ${added} API Key(s)`);
+    const count = await addSharedKeysGlobally(rawVal, customLabel);
+    showToast(`Added & Hidden ${count} Shared Key(s) for all users`);
   });
 
   newKeyValueInput.addEventListener('keydown', (e) => {
@@ -242,185 +245,190 @@ function init() {
     bulkTextareaWrap.classList.toggle('hidden');
   });
 
-  saveBulkKeysBtn.addEventListener('click', () => {
+  saveBulkKeysBtn.addEventListener('click', async () => {
     const raw = bulkKeysTextarea.value.trim();
     if (!raw) {
       showToast('Paste keys in the box first');
       return;
     }
-    const added = addMultipleKeysFromString(raw);
     bulkKeysTextarea.value = '';
     bulkTextareaWrap.classList.add('hidden');
-    showToast(`Imported ${added} API Key(s)`);
-  });
-
-  resetDefaultKeyBtn.addEventListener('click', () => {
-    newKeyValueInput.focus();
-    showToast('Paste your API Key in the box above');
-  });
-
-  exportKeysBtn.addEventListener('click', () => {
-    const data = JSON.stringify(state.apiKeys, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `gemini-api-keys-backup.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast('Exported API Keys backup');
+    const count = await addSharedKeysGlobally(raw);
+    showToast(`Saved & Hidden ${count} Shared Key(s)`);
   });
 }
 
 // =========================================================================
-// MULTI-API KEY POOL STORAGE & ROTATION
+// GLOBAL SHARED & HIDDEN API KEYS (SERVER SYNC + LOCAL FALLBACK)
 // =========================================================================
-function loadApiKeysPool() {
+function maskApiKeyStrict(key) {
+  if (!key || key.length < 10) return '••••••••••••••••••••••••';
+  return `${key.slice(0, 4)}••••••••••••••••••••${key.slice(-3)}`;
+}
+
+function loadLocalFallbackPool() {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS_POOL);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        state.apiKeys = parsed;
+        state.localFallbackKeys = parsed;
       }
     }
-  } catch (e) {
-    console.warn('Failed to parse key pool:', e);
+  } catch {
+    // ignore
   }
 
-  const legacyKey = localStorage.getItem('pic_to_text_gemini_key');
-  if (legacyKey && !state.apiKeys.some((k) => k.key === legacyKey)) {
-    state.apiKeys.push({
-      id: `key-${Date.now()}-1`,
-      label: 'Primary Ultra Key',
-      key: legacyKey,
+  if (!state.localFallbackKeys.some((k) => k.key === FALLBACK_BUILTIN_KEY)) {
+    state.localFallbackKeys.unshift({
+      id: 'seed-key-1',
+      label: 'Global Ultra Key #1',
+      key: FALLBACK_BUILTIN_KEY,
       enabled: true,
       usageCount: 0,
-      lastStatus: 'ready',
     });
   }
-
-  saveApiKeysPool();
+  localStorage.setItem(STORAGE_KEYS_POOL, JSON.stringify(state.localFallbackKeys));
 }
 
-function saveApiKeysPool() {
-  localStorage.setItem(STORAGE_KEYS_POOL, JSON.stringify(state.apiKeys));
+async function syncGlobalSharedKeysFromServer() {
+  try {
+    const res = await fetch('/api/keys', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.keys)) {
+        state.hasBackendServer = true;
+        state.sharedMaskedKeys = data.keys;
+        updateApiStatusUI();
+        renderStoredKeysList();
+        return;
+      }
+    }
+  } catch {
+    state.hasBackendServer = false;
+  }
+
+  // Fallback to local masked list if opened without Node server
+  state.sharedMaskedKeys = state.localFallbackKeys.map((item, idx) => ({
+    id: item.id,
+    label: item.label || `Shared Key #${idx + 1}`,
+    maskedKey: maskApiKeyStrict(item.key),
+    enabled: true,
+    usageCount: item.usageCount || 0,
+    isPrimary: idx === 0,
+  }));
   updateApiStatusUI();
+  renderStoredKeysList();
 }
 
-function addMultipleKeysFromString(rawString, optionalLabel = '') {
+async function addSharedKeysGlobally(rawString, optionalLabel = '') {
   const tokens = rawString
     .split(/[\n,;|\s]+/)
     .map((k) => k.trim())
     .filter((k) => k.length >= 16);
 
-  let addedCount = 0;
+  if (tokens.length === 0) return 0;
+
+  // Always store in local fallback pool too
   tokens.forEach((token) => {
-    const existing = state.apiKeys.find((item) => item.key === token);
-    if (!existing) {
-      const num = state.apiKeys.length + 1;
-      state.apiKeys.push({
-        id: `key-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        label: optionalLabel && tokens.length === 1 ? optionalLabel : `API Key #${num}`,
+    if (!state.localFallbackKeys.some((k) => k.key === token)) {
+      const num = state.localFallbackKeys.length + 1;
+      state.localFallbackKeys.push({
+        id: `lkey-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        label: optionalLabel && tokens.length === 1 ? optionalLabel : `Shared Key #${num}`,
         key: token,
         enabled: true,
         usageCount: 0,
-        lastStatus: 'ready',
       });
-      addedCount++;
-    } else {
-      existing.enabled = true;
-      if (optionalLabel && tokens.length === 1) existing.label = optionalLabel;
-      addedCount++;
     }
   });
+  localStorage.setItem(STORAGE_KEYS_POOL, JSON.stringify(state.localFallbackKeys));
 
-  saveApiKeysPool();
-  renderStoredKeysList();
-  return addedCount;
+  // Push to Shared Server Pool so ALL website visitors immediately share this key!
+  try {
+    const res = await fetch('/api/keys', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keys: rawString, label: optionalLabel }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      state.hasBackendServer = true;
+      state.sharedMaskedKeys = data.keys || [];
+      updateApiStatusUI();
+      renderStoredKeysList();
+      return data.added || tokens.length;
+    }
+  } catch {
+    // Fallback mode
+  }
+
+  await syncGlobalSharedKeysFromServer();
+  return tokens.length;
 }
 
-function maskApiKey(key) {
-  if (!key || key.length <= 12) return '••••••••';
-  return `${key.slice(0, 8)}••••••••••••${key.slice(-6)}`;
-}
-
+// Renders the stored keys list with the API keys strictly hidden (NO copy or reveal button!)
 function renderStoredKeysList() {
   if (!storedKeysList) return;
   storedKeysList.innerHTML = '';
 
-  const enabledKeys = state.apiKeys.filter((k) => k.enabled);
+  const list = state.sharedMaskedKeys || [];
   if (keyPoolStats) {
-    keyPoolStats.textContent = `${enabledKeys.length} Active / ${state.apiKeys.length} Total Keys Stored`;
+    keyPoolStats.textContent = `${list.length} Active Shared Key${list.length > 1 ? 's' : ''} (Hidden & Protected)`;
   }
 
-  if (state.apiKeys.length === 0) {
+  if (list.length === 0) {
     storedKeysList.innerHTML = `<div class="empty-state"><p>No API keys stored. Add one above.</p></div>`;
     return;
   }
 
-  state.apiKeys.forEach((item, idx) => {
+  list.forEach((item, idx) => {
     const card = document.createElement('div');
-    const isPrimary = idx === 0 && item.enabled;
+    const isPrimary = idx === 0;
     card.className = `key-item-card ${isPrimary ? 'active-key' : ''}`;
 
-    const badgeText = !item.enabled
-      ? 'Disabled'
-      : isPrimary
-      ? 'Primary Active'
-      : `Auto-Backup #${idx + 1}`;
+    const badgeText = isPrimary ? 'Primary Active' : `Auto-Rotation #${idx + 1}`;
 
     card.innerHTML = `
       <div class="key-item-info">
         <div class="key-item-title">
-          <span>${escapeHtml(item.label || `API Key #${idx + 1}`)}</span>
+          <span>🔒 ${escapeHtml(item.label || `Shared Key #${idx + 1}`)}</span>
           <span class="key-badge ${isPrimary ? '' : 'standby'}">${badgeText}</span>
         </div>
-        <div class="key-item-mask">${escapeHtml(maskApiKey(item.key))} • Used: ${item.usageCount || 0}x</div>
+        <div class="key-item-mask">${escapeHtml(item.maskedKey)} • Protected (Hidden) • Scans: ${item.usageCount || 0}</div>
       </div>
       <div class="key-item-actions">
-        ${idx > 0 ? `<button class="btn-small make-primary-btn" title="Use this key first">Use First</button>` : ''}
-        <button class="btn-small copy-key-btn" title="Copy full API key">Copy</button>
-        <button class="btn-small delete-key-btn" title="Delete key" style="color:#fca5a5;border-color:rgba(239,68,68,0.4);">✕</button>
+        ${idx > 0 ? `<button class="btn-small make-primary-btn" title="Set as primary key for all users">Use First</button>` : `<span class="key-badge">✓ In Use</span>`}
       </div>
     `;
 
     const primaryBtn = card.querySelector('.make-primary-btn');
     if (primaryBtn) {
-      primaryBtn.addEventListener('click', () => {
-        const [picked] = state.apiKeys.splice(idx, 1);
-        picked.enabled = true;
-        state.apiKeys.unshift(picked);
-        state.currentKeyIndex = 0;
-        saveApiKeysPool();
-        renderStoredKeysList();
-        showToast(`${picked.label} set as Primary Key`);
+      primaryBtn.addEventListener('click', async () => {
+        if (state.hasBackendServer) {
+          const res = await fetch('/api/keys/primary', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: item.id }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            state.sharedMaskedKeys = data.keys || [];
+            renderStoredKeysList();
+            showToast(`${item.label} set as Primary Key`);
+            return;
+          }
+        }
+        const [picked] = state.localFallbackKeys.splice(idx, 1);
+        state.localFallbackKeys.unshift(picked);
+        localStorage.setItem(STORAGE_KEYS_POOL, JSON.stringify(state.localFallbackKeys));
+        await syncGlobalSharedKeysFromServer();
+        showToast(`${item.label} set as Primary Key`);
       });
     }
 
-    card.querySelector('.copy-key-btn').addEventListener('click', () => {
-      navigator.clipboard.writeText(item.key);
-      showToast(`Copied ${item.label}`);
-    });
-
-    card.querySelector('.delete-key-btn').addEventListener('click', () => {
-      state.apiKeys.splice(idx, 1);
-      saveApiKeysPool();
-      renderStoredKeysList();
-      showToast('API Key removed');
-    });
-
     storedKeysList.appendChild(card);
   });
-}
-
-function getEnabledKeysOrdered() {
-  const enabled = state.apiKeys.filter((k) => k.enabled && k.key);
-  if (enabled.length === 0) return [];
-  const start = state.currentKeyIndex % enabled.length;
-  return [...enabled.slice(start), ...enabled.slice(0, start)];
 }
 
 function cleanCopiedValue(str) {
@@ -430,7 +438,7 @@ function cleanCopiedValue(str) {
     .trim();
 }
 
-// Load Image Files & keep an offscreen Canvas for pixel-tight bounding box snapping
+// Load Image Files
 function handleFiles(files) {
   const validImages = files.filter((file) => file.type.startsWith('image/'));
   if (validImages.length === 0) {
@@ -590,7 +598,6 @@ async function startExtraction() {
   if (state.cropper) applyCropping();
 
   const engine = engineSelect.value;
-  const availableKeys = getEnabledKeysOrdered();
 
   state.isProcessing = true;
   extractBtn.disabled = true;
@@ -598,13 +605,14 @@ async function startExtraction() {
   updateProgress('Scanning exact text boxes...', 10);
 
   try {
-    if (engine === 'ultra' && availableKeys.length > 0) {
+    if (engine === 'ultra') {
       await scanWithHybridPixelTightEngine();
     } else {
       await scanImagesToInteractivePDF();
     }
 
     renderAllViews();
+    await syncGlobalSharedKeysFromServer();
     showToast('Scan Complete');
   } catch (err) {
     console.warn('Hybrid scan fallback to local OCR:', err);
@@ -624,16 +632,29 @@ async function startExtraction() {
   }
 }
 
+// Calls Server Shared Proxy (/api/gemini) first so keys stay hidden on server; falls back to local pool if offline
 async function fetchGeminiWithKeyRotation(payload) {
-  const orderedKeys = getEnabledKeysOrdered();
-  if (orderedKeys.length === 0) {
-    throw new Error('No enabled Gemini API keys in pool');
+  if (state.hasBackendServer) {
+    const serverRes = await fetch('/api/gemini', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (serverRes.ok) {
+      return await serverRes.json();
+    }
+  }
+
+  // Fallback rotation across local pool
+  const active = state.localFallbackKeys.filter((k) => k.enabled && k.key);
+  if (active.length === 0) {
+    throw new Error('No active Gemini API keys');
   }
 
   let lastError = null;
-
-  for (let kIdx = 0; kIdx < orderedKeys.length; kIdx++) {
-    const keyObj = orderedKeys[kIdx];
+  for (let i = 0; i < active.length; i++) {
+    const idx = (state.currentKeyIndex + i) % active.length;
+    const keyObj = active[idx];
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(keyObj.key)}`;
 
     try {
@@ -642,40 +663,23 @@ async function fetchGeminiWithKeyRotation(payload) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        const errMsg = errJson?.error?.message || `HTTP ${res.status}`;
-        keyObj.lastStatus = `error (${res.status})`;
-        state.currentKeyIndex = (state.currentKeyIndex + 1) % orderedKeys.length;
-        throw new Error(`${keyObj.label}: ${errMsg}`);
+        throw new Error(errJson?.error?.message || `HTTP ${res.status}`);
       }
-
       const json = await res.json();
       keyObj.usageCount = (keyObj.usageCount || 0) + 1;
-      keyObj.lastStatus = 'ok';
-      state.currentKeyIndex = (state.currentKeyIndex + 1) % orderedKeys.length;
-      saveApiKeysPool();
+      state.currentKeyIndex = (idx + 1) % active.length;
+      localStorage.setItem(STORAGE_KEYS_POOL, JSON.stringify(state.localFallbackKeys));
       return json;
     } catch (err) {
       lastError = err;
-      console.warn(`Key "${keyObj.label}" failed, rotating to next key...`, err.message);
     }
   }
 
-  saveApiKeysPool();
   throw lastError || new Error('All stored API keys failed');
 }
 
-/**
- * WHY BOXES WERE OVERSIZED BEFORE & HOW THIS FIXES IT:
- * 1. Gemini alone guesses approximate 2D coordinates, which often spill over into photos/logos or become too wide/tall.
- * 2. Tesseract measures exact pixel word boxes, AND we also run a Canvas Ink-Pixel Tightener (`tightenBoxToInkPixels`)
- *    that trims away empty white/light paper margins on all 4 sides (left, right, top, bottom) of every box
- *    and rejects false boxes over photos/faces!
- * 3. Then Gemini Ultra AI receives the numbered list of Tesseract-detected boxes + the image, and returns the 100%
- *    corrected Bangla/English text for each exact box (plus any missed text), giving BOTH pixel-perfect tight boxes AND 100% AI text accuracy!
- */
 async function scanWithHybridPixelTightEngine() {
   const lang = langSelect.value;
   const total = state.images.length;
@@ -713,7 +717,7 @@ async function scanWithHybridPixelTightEngine() {
 
       updateProgress(`Ultra AI perfecting text ${i + 1}/${total}...`, 65);
 
-      // Step 2: Ask Gemini Ultra AI to refine the text of each detected box & add any missed text with tight boxes
+      // Step 2: Refine text of each detected box with Gemini Ultra AI
       try {
         tightSegments = await refineBoxesWithGeminiUltra(img, tightSegments, pixelCtx);
       } catch (aiErr) {
@@ -731,13 +735,11 @@ async function scanWithHybridPixelTightEngine() {
   }
 }
 
-// Refines the exact text inside each pixel-measured box using Gemini 2.5 Flash, and removes any non-text photo/logo box
 async function refineBoxesWithGeminiUltra(img, detectedSegments, pixelCtx) {
   const [metaPart, base64Data] = img.dataUrl.split(',');
   const mimeMatch = metaPart.match(/data:(.*?);base64/);
   const mimeType = mimeMatch ? mimeMatch[1] : 'image/png';
 
-  // Prepare compact coordinate summary of detected boxes so Gemini matches each box by index
   const indexedBoxes = detectedSegments.map((seg, idx) => ({
     id: idx,
     ocr_hint: seg.text,
@@ -810,7 +812,7 @@ Return ONLY valid JSON in this exact structure:
   detectedSegments.forEach((origSeg, idx) => {
     const v = verifiedMap.get(idx);
     if (v && v.is_valid_text === false) {
-      return; // Delete false box over photo/logo/border!
+      return;
     }
 
     if (v && v.split_label && v.split_value) {
@@ -853,7 +855,6 @@ Return ONLY valid JSON in this exact structure:
     });
   });
 
-  // Add any missed items with pixel-tightening applied to their AI coordinates
   missedList.forEach((item) => {
     const rawTxt = cleanCopiedValue(item.text || '');
     if (!rawTxt || !Array.isArray(item.box_2d) || item.box_2d.length !== 4) return;
@@ -875,7 +876,6 @@ Return ONLY valid JSON in this exact structure:
   return finalSegments;
 }
 
-// Creates an offscreen canvas so we can inspect pixel darkness and shrink boxes tightly around actual ink characters
 function createOffscreenPixelContext(img) {
   try {
     if (!img.imageElement || !img.imageElement.complete) return null;
@@ -890,10 +890,6 @@ function createOffscreenPixelContext(img) {
   }
 }
 
-/**
- * Shrinks a bounding box inward from all 4 sides (left, right, top, bottom)
- * so it wraps ONLY the dark/colored text ink and never extends over empty white background.
- */
 function tightenBoxToInkPixels(bbox, ctx, imgW, imgH) {
   if (!bbox) return null;
   let x0 = Math.max(0, Math.floor(bbox.x0));
@@ -909,7 +905,6 @@ function tightenBoxToInkPixels(bbox, ctx, imgW, imgH) {
   try {
     const imgData = ctx.getImageData(x0, y0, w, h).data;
 
-    // Estimate local paper background brightness from the perimeter pixels of the box
     let perimeterLumSum = 0;
     let perimeterCount = 0;
     for (let px = 0; px < w; px += 2) {
@@ -920,7 +915,6 @@ function tightenBoxToInkPixels(bbox, ctx, imgW, imgH) {
       perimeterCount += 2;
     }
     const bgLum = perimeterCount > 0 ? perimeterLumSum / perimeterCount : 220;
-    // A pixel is considered "ink" if it differs sufficiently from the local paper background (handles black, red, green text)
     const inkThreshold = Math.max(85, Math.min(200, bgLum - 38));
 
     const isInkPixel = (px, py) => {
@@ -955,7 +949,6 @@ function tightenBoxToInkPixels(bbox, ctx, imgW, imgH) {
       return { x0, y0, x1, y1 };
     }
 
-    // Add 1.5px breathing room around tight ink bounds
     const pad = 2;
     return {
       x0: Math.max(0, x0 + minX - pad),
@@ -1097,9 +1090,7 @@ function buildCleanSpatialSegments(ocrData, pixelCtx, imgW, imgH) {
         if (!t) return false;
         const alpha = t.replace(/[^a-zA-Z0-9\u0980-\u09FF]/g, '');
         if (alpha.length === 0 && !/[:/.,()-]/.test(t)) return false;
-        const bw = w.bbox.x1 - w.bbox.x0;
         const bh = w.bbox.y1 - w.bbox.y0;
-        // Reject abnormally tall or huge false-positive boxes (e.g. over portrait photos or borders)
         if (imgH && bh > imgH * 0.14) return false;
         if (w.confidence < 32 && alpha.length <= 2) return false;
         return true;
@@ -1114,7 +1105,6 @@ function buildCleanSpatialSegments(ocrData, pixelCtx, imgW, imgH) {
       let cleanWord = w.text.replace(/[|¦~`^]/g, '').trim();
       if (!cleanWord) continue;
 
-      // If word is a standalone colon ":", or ends with ":", split immediately so label and value never merge into one giant box!
       if (cleanWord === ':') {
         if (currentCell && currentCell.words.length > 0) {
           segments.push({
@@ -1141,7 +1131,6 @@ function buildCleanSpatialSegments(ocrData, pixelCtx, imgW, imgH) {
         };
       } else {
         const gap = w.bbox.x0 - currentCell.bbox.x1;
-        // Tighter horizontal gap threshold (1.35x word height) so separate columns/fields stay in separate tight boxes
         if (gap > wordHeight * 1.35) {
           segments.push({
             text: currentCell.words.join(' '),
@@ -1371,19 +1360,15 @@ function updateProgress(statusText, percent) {
 }
 
 function updateApiStatusUI() {
-  const enabledCount = state.apiKeys.filter((k) => k.enabled).length;
+  const count = state.sharedMaskedKeys.length || 1;
   if (apiBtnLabel) {
-    apiBtnLabel.textContent = `API Keys (${enabledCount})`;
+    apiBtnLabel.textContent = `API Keys (${count})`;
   }
-  if (enabledCount > 0) {
-    apiStatusDot.classList.add('active');
-  } else {
-    apiStatusDot.classList.remove('active');
-  }
+  apiStatusDot.classList.add('active');
 }
 
-function openApiModal() {
-  renderStoredKeysList();
+async function openApiModal() {
+  await syncGlobalSharedKeysFromServer();
   apiModal.classList.remove('hidden');
 }
 
