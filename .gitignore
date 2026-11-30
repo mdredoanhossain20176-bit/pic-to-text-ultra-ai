@@ -2,4 +2,6 @@ node_modules/
 *.zip
 .DS_Store
 github_token.txt
+keys_pool.json
+
 
